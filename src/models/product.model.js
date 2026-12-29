@@ -22,7 +22,7 @@ const productSchema = new mongoose.Schema(
         mainImage: {type: String, require: true}, // Main cover Image URL
         galleryImages: [{ type: String}] // Array of 3 sub-gallery image URLs
     }, 
-    {timestamp: true}
+    { timestamps: true }
 );
 
  

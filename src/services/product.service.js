@@ -76,27 +76,49 @@ const createProduct = async (productData) => {
 };
 
 const getAllProducts = async (filter) => {
+    const baseQuery = {};
     const query = {};
 
-    // ১. কালার ফিল্টার
-    if (filter.color) {
-        query.colors = filter.color; // Mongoose অ্যারের ভেতরে ম্যাচ করবে
-    }
-
-    // ২. ক্যাটাগরি ফিল্টার
     if (filter.category) {
-        query.category = filter.category;
+        baseQuery.category = filter.category;
     }
 
-    // 🌟 ৩. সাব-ক্যাটাগরি ফিল্টার (নতুন যোগ করা হলো)
     if (filter.subCategory) {
-        query.subCategory = filter.subCategory;
+        baseQuery.subCategory = filter.subCategory;
     }
 
-    console.log("Mongoose Executing Query:", query);
+    Object.assign(query, baseQuery);
 
-    // ডাবল রিকোয়েস্ট বাদ দিয়ে একবারে লেটেস্ট প্রোডাক্ট আগে সর্ট করে রিটার্ন করা হচ্ছে
-    return await Product.find(query).sort({ createdAt: -1 });
+    if (filter.colors?.length) {
+        query.colors = { $in: filter.colors };
+    } else if (filter.color) {
+        query.colors = filter.color;
+    }
+
+    if (filter.sizes?.length) {
+        query.sizes = { $in: filter.sizes };
+    }
+
+    if (Number.isFinite(filter.maxPrice)) {
+        query.price = { $lte: filter.maxPrice };
+    }
+
+    const productsQuery = Product.find(query).sort({ createdAt: -1, _id: -1 });
+    if (filter.page && filter.limit) {
+        productsQuery.skip((filter.page - 1) * filter.limit).limit(filter.limit);
+    }
+
+    const [products, totalCount, highestPricedProduct] = await Promise.all([
+        productsQuery,
+        Product.countDocuments(query),
+        Product.find(baseQuery).sort({ price: -1 }).select("price").limit(1).lean(),
+    ]);
+
+    return {
+        products,
+        totalCount,
+        maxPrice: highestPricedProduct?.price || 0,
+    };
 };
 
 const getAllCategories = async () => {

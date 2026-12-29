@@ -69,15 +69,53 @@ const addProduct = async (req, res, next) => {
 // 📌 ২. সব প্রোডাক্ট লিস্ট আনা (ফিল্টার সহ - subCategory যোগ করা হয়েছে)
 const getProducts = async (req, res, next) => {
   try {
-    // 👈 subCategory কুয়েরি প্যারামিটার রিসিভ করা হচ্ছে
-    const { color, category, subCategory } = req.query;
+    const parseList = (value) => {
+      const values = Array.isArray(value) ? value : value ? [value] : [];
+      return values
+        .flatMap((item) => String(item).split(","))
+        .map((item) => item.trim())
+        .filter(Boolean);
+    };
 
-    const products = await productService.getAllProducts({ color, category, subCategory });
+    const hasPagination = req.query.page !== undefined || req.query.limit !== undefined;
+    let page;
+    let limit;
+    if (hasPagination) {
+      page = Number(req.query.page);
+      limit = Number(req.query.limit);
+      if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+        return res.status(400).json({
+          success: false,
+          message: "Page and limit must be positive integers; limit cannot exceed 100.",
+        });
+      }
+    }
+
+    const maxPrice = req.query.maxPrice === undefined ? undefined : Number(req.query.maxPrice);
+    if (maxPrice !== undefined && (!Number.isFinite(maxPrice) || maxPrice < 0)) {
+      return res.status(400).json({
+        success: false,
+        message: "maxPrice must be a non-negative number.",
+      });
+    }
+
+    const result = await productService.getAllProducts({
+      color: req.query.color,
+      colors: parseList(req.query.colors),
+      sizes: parseList(req.query.sizes),
+      category: req.query.category,
+      subCategory: req.query.subCategory,
+      maxPrice,
+      page,
+      limit,
+    });
 
     return res.status(200).json({
       success: true,
-      count: products.length,
-      data: products,
+      count: result.products.length,
+      totalCount: result.totalCount,
+      maxPrice: result.maxPrice,
+      data: result.products,
     });
   } catch (error) {
     console.error("🚨 GET PRODUCTS ERROR:", error);
